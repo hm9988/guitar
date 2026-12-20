@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chỉnh dây guitar</title>
+<meta name="description" content="Máy chỉnh dây guitar chạy trên trình duyệt, dùng micro của máy.">
+<style>
+:root { --bg: #1e1f22; --panel: #2b2d31; --panel2: #313338; --border: #3f4147; --text: #e3e5e8; --muted: #9a9ca3; --accent: #f0a63a; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 16px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+main { max-width: 460px; margin: 0 auto; padding: 20px 16px 32px; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-size: 22px; margin: 0; }
+.muted { color: var(--muted); font-size: 13px; }
+.strings { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.strings button { min-height: 56px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel2); color: var(--text); font: inherit; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.strings button b { font-size: 20px; line-height: 1; } .strings button small { font-size: 11px; color: var(--muted); }
+.strings button.on { border-color: var(--accent); background: #4a3a1c; color: var(--accent); }
+.note { text-align: center; }
+#note { font-size: 84px; font-weight: 800; line-height: 1; }
+.gauge { position: relative; height: 56px; }
+.gauge::before { content: ''; position: absolute; left: 0; right: 0; top: 24px; height: 6px; border-radius: 3px;
+  background: linear-gradient(90deg, #f07a7a, #f0a63a 35%, #6fcf97 46%, #6fcf97 54%, #f0a63a 65%, #f07a7a); }
+.mid { position: absolute; left: 50%; top: 10px; width: 2px; height: 34px; background: var(--text); opacity: .4; }
+#needle { position: absolute; left: 50%; top: 4px; width: 5px; height: 46px; margin-left: -2.5px; border-radius: 3px; background: var(--muted); transition: left .1s; }
+.gauge small { position: absolute; bottom: -6px; font-size: 12px; color: var(--muted); } .gauge small:last-child { right: 0; }
+#advice { text-align: center; font-weight: 700; font-size: 18px; min-height: 26px; }
+.row { display: flex; gap: 8px; }
+.row button { flex: 1; min-height: 52px; border-radius: 10px; font: inherit; font-weight: 700; cursor: pointer; }
+#mic { border: 0; background: var(--accent); color: #1e1f22; } #mic.stop { background: #f07a7a; }
+#ref { border: 1px solid var(--border); background: var(--panel2); color: var(--text); }
+button:focus-visible { outline: 2px solid #4ea1ff; outline-offset: 2px; }
+.ok { color: #6fcf97 !important; } .midc { color: var(--accent) !important; } .bad { color: #f07a7a !important; }
+#needle.ok { background: #6fcf97; } #needle.midc { background: var(--accent); } #needle.bad { background: #f07a7a; }
+@media (prefers-reduced-motion: reduce) { #needle { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Chỉnh dây guitar</h1>
+  <div class="strings" id="strings"></div>
+  <div class="note"><div id="note">–</div><div class="muted" id="hz">Bấm "Bật micro" rồi gảy một dây</div></div>
+  <div class="gauge"><span class="mid"></span><span id="needle"></span><small>Thấp</small><small>Cao</small></div>
+  <div id="advice"></div>
+  <div class="row">
+    <button type="button" id="mic">Bật micro</button>
+    <button type="button" id="ref">Nghe nốt chuẩn</button>
+  </div>
+  <div class="muted" id="hint">App tự nhận dây đang gảy. Muốn chỉnh một dây nhất định thì bấm chọn dây đó (bấm lần nữa để bỏ chọn). Âm thanh chỉ xử lý trên máy, không gửi đi đâu.</div>
+</main>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const OPEN = [40, 45, 50, 55, 59, 64];
+  const STR = ['E', 'A', 'D', 'G', 'B', 'E'];
+  const NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  let ac = null, stream = null, analyser = null, buf = null, timer = 0, recent = [], lastHeard = 0, pick = -1, lastStr = 0;
+  const audio = () => { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; };
+
+  function renderStrings() {
+    const box = $('strings');
+    box.innerHTML = '';
+    OPEN.forEach((m, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.title = `Dây ${6 - i} (${STR[i]}) – ${hz(m).toFixed(1)} Hz`;
+      b.classList.toggle('on', pick === i);
+      const s = document.createElement('b'); s.textContent = STR[i];
+      const t = document.createElement('small'); t.textContent = 'dây ' + (6 - i);
+      b.append(s, t);
+      b.addEventListener('click', () => {
+        pick = pick === i ? -1 : i;
+        if (pick >= 0) lastStr = pick;
+        renderStrings();
+        if (!stream) { $('note').textContent = pick < 0 ? '–' : STR[pick]; $('hz').textContent = pick < 0 ? 'Tự nhận dây' : `Dây ${6 - pick} · chuẩn ${hz(OPEN[pick]).toFixed(1)} Hz`; }
+      });
+      box.appendChild(b);
+    });
+  }
+  function color(c) {
+    for (const id of ['note', 'needle', 'advice']) { const e = $(id); e.classList.remove('ok', 'midc', 'bad'); if (c) e.classList.add(c); }
+  }
+  function autoCorrelate(b, sr) {
+    let size = b.length, rms = 0;
+    for (let i = 0; i < size; i++) rms += b[i] * b[i];
+    if (Math.sqrt(rms / size) < 0.01) return -1;
+    let r1 = 0, r2 = size - 1;
+    for (let i = 0; i < size / 2; i++) if (Math.abs(b[i]) < 0.2) { r1 = i; break; }
+    for (let i = 1; i < size / 2; i++) if (Math.abs(b[size - i]) < 0.2) { r2 = size - i; break; }
+    b = b.slice(r1, r2); size = b.length;
+    const c = new Float32Array(size);
+    for (let i = 0; i < size; i++) { let s = 0; for (let j = 0; j < size - i; j++) s += b[j] * b[j + i]; c[i] = s; }
+    let d = 0; while (d < size - 1 && c[d] > c[d + 1]) d++;
+    let maxv = -1, maxp = -1;
+    for (let i = d; i < size; i++) if (c[i] > maxv) { maxv = c[i]; maxp = i; }
+    if (maxp <= 0 || maxp >= size - 1) return -1;
+    const x1 = c[maxp - 1], x2 = c[maxp], x3 = c[maxp + 1];
+    const a = (x1 + x3 - 2 * x2) / 2, bb = (x3 - x1) / 2;
+    return sr / (a ? maxp - bb / (2 * a) : maxp);
+  }
+  function listen() {
+    analyser.getFloatTimeDomainData(buf);
+    const f = autoCorrelate(buf, ac.sampleRate);
+    const now = performance.now();
+    if (f > 60 && f < 1000) {
+      recent.push(f); if (recent.length > 5) recent.shift();
+      lastHeard = now;
+      const med = recent.slice().sort((a, b) => a - b)[recent.length >> 1];
+      const midi = 69 + 12 * Math.log2(med / 440);
+      let i = pick;
+      if (i < 0) { i = 0; OPEN.forEach((m, k) => { if (Math.abs(midi - m) < Math.abs(midi - OPEN[i])) i = k; }); }
+      lastStr = i;
+      const cents = (midi - OPEN[i]) * 100, near = Math.round(midi), ok = Math.abs(cents) < 5;
+      $('note').textContent = STR[i];
+      $('hz').textContent = `Dây ${6 - i} · ${med.toFixed(1)} Hz (${NOTE[((near % 12) + 12) % 12]}) · lệch ${cents > 0 ? '+' : ''}${Math.round(cents)}`;
+      $('needle').style.left = (50 + Math.max(-50, Math.min(50, cents))) + '%';
+      $('advice').textContent = ok ? '✓ Chuẩn rồi'
+        : Math.abs(cents) > 150 ? (cents < 0 ? 'Thấp quá nhiều: vặn chặt dây lên' : 'Cao quá nhiều: nới dây ra (cẩn thận đứt dây)')
+          : cents < 0 ? 'Hơi thấp: vặn chặt dây lên một chút' : 'Hơi cao: nới dây ra một chút';
+      color(ok ? 'ok' : Math.abs(cents) < 20 ? 'midc' : 'bad');
+    } else if (now - lastHeard > 1200) {
+      recent = [];
+      $('advice').textContent = 'Đang nghe… gảy một dây';
+      $('needle').style.left = '50%';
+      color('');
+    }
+  }
+  async function start() {
+    try {
+      audio();
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    } catch (e) {
+      stream = null;
+      $('hint').textContent = 'Không bật được micro. Hãy cho phép micro (biểu tượng ổ khóa cạnh địa chỉ trang) rồi bấm lại.';
+      return;
+    }
+    const src = ac.createMediaStreamSource(stream);
+    analyser = ac.createAnalyser(); analyser.fftSize = 2048;
+    buf = new Float32Array(analyser.fftSize);
+    src.connect(analyser);
+    recent = []; lastHeard = 0;
+    timer = setInterval(listen, 80);
+    $('mic').textContent = '■ Tắt micro'; $('mic').classList.add('stop');
+  }
+  function stop() {
+    clearInterval(timer); timer = 0;
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    stream = null;
+    $('mic').textContent = 'Bật micro'; $('mic').classList.remove('stop');
+    $('needle').style.left = '50%'; $('advice').textContent = ''; color('');
+  }
+  $('mic').addEventListener('click', () => (stream ? stop() : start()));
+  $('ref').addEventListener('click', () => {
+    const a = audio(), o = a.createOscillator(), g = a.createGain(), t = a.currentTime + 0.02;
+    o.type = 'triangle'; o.frequency.value = hz(OPEN[pick < 0 ? lastStr : pick]);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.5);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + 2.6);
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && stream) stop(); });
+  renderStrings();
+}
+</script>
+</body>
+</html>
