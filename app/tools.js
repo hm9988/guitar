@@ -126,7 +126,7 @@
     if (ac.state === 'suspended') ac.resume();
     return ac;
   }
-  // Tiếng gõ mõ gỗ, âm trầm ấm (Minh không thích tiếng chát tai); bộ nén mềm giúp to mà không rè trên loa điện thoại
+  // Tiếng gõ mõ gỗ, âm ấm, không chói; bộ nén mềm giúp to mà không rè trên loa điện thoại
   let clickIn = null, clickVol = null, clickNoise = null;
   function clickBus() {
     if (clickIn) return;
