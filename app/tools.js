@@ -126,14 +126,39 @@
     if (ac.state === 'suspended') ac.resume();
     return ac;
   }
+  // Tiếng gõ mõ gỗ, âm trầm ấm (Minh không thích tiếng chát tai); bộ nén mềm giúp to mà không rè trên loa điện thoại
+  let clickIn = null, clickVol = null, clickNoise = null;
+  function clickBus() {
+    if (clickIn) return;
+    clickIn = ac.createWaveShaper();
+    clickIn.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(((i - 512) / 512) * 2.4));
+    clickVol = ac.createGain();
+    clickIn.connect(clickVol).connect(ac.destination);
+    clickNoise = ac.createBuffer(1, Math.round(ac.sampleRate * 0.012), ac.sampleRate);
+    const d = clickNoise.getChannelData(0);
+    d.forEach((_, i) => { d[i] = (Math.random() * 2 - 1) * (1 - i / d.length); });
+  }
   function click(t, level) {          // level: 2 phách đầu, 1 phách, 0 phách phụ
-    const o = ac.createOscillator(), g = ac.createGain();
-    o.frequency.value = level === 2 ? 1600 : level === 1 ? 1000 : 700;
-    const v = Math.max(0.0002, (cfg.vol / 100) * (level === 2 ? 1 : level === 1 ? 0.6 : 0.3));
-    g.gain.setValueAtTime(v, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-    o.connect(g).connect(ac.destination);
-    o.start(t); o.stop(t + 0.06);
+    clickBus();
+    clickVol.gain.value = 0.95 * (cfg.vol / 100);
+    const f = level === 2 ? 1320 : level === 1 ? 980 : 784;
+    const v = level === 2 ? 1 : level === 1 ? 0.6 : 0.22;
+    const len = level === 0 ? 0.06 : 0.12;
+    const part = (src, amount, dur) => {
+      const g = ac.createGain();
+      g.gain.setValueAtTime(v * amount, t);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+      src.connect(g).connect(clickIn);
+      src.start(t); src.stop(t + dur + 0.01);
+    };
+    for (const [ratio, amount, type] of [[1, 0.7, 'sine'], [1.5, 0.22, 'sine']]) {
+      const o = ac.createOscillator();
+      o.type = type; o.frequency.value = f * ratio;
+      part(o, amount, len);
+    }
+    const n = ac.createBufferSource();
+    n.buffer = clickNoise;
+    part(n, 0.12, 0.012);
   }
   // Tạo tiếng dây sắt gảy (Karplus-Strong có chỉnh cao độ lẻ bằng bộ lọc allpass)
   function steelString(sr, freq, opts = {}) {

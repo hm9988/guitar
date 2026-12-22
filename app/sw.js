@@ -1,7 +1,7 @@
 /* Chỉ lưu "vỏ" của app (giao diện, font, thư viện) để mở nhanh.
  * Sách, tiến độ và mọi dữ liệu lấy từ Google đều KHÔNG đi qua đây và không được lưu xuống máy.
  */
-const CACHE = 'guitar-shell-67d36c28acb0';
+const CACHE = 'guitar-shell-96450d7a2854';
 const SHELL = ["./", "api.js", "app.js", "fonts/be-vietnam-pro-latin-400-normal.woff2", "fonts/be-vietnam-pro-latin-600-normal.woff2", "fonts/be-vietnam-pro-latin-700-normal.woff2", "fonts/be-vietnam-pro-vietnamese-400-normal.woff2", "fonts/be-vietnam-pro-vietnamese-600-normal.woff2", "fonts/be-vietnam-pro-vietnamese-700-normal.woff2", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "manifest.webmanifest", "mobile.css", "mobile.js", "style.css", "tools.js"];
 
 self.addEventListener('install', (e) => {
