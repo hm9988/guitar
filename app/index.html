@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Guitar</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: https://script.google.com https://script.googleusercontent.com https://www.youtube.com https://gleitz.github.io; frame-src https://www.youtube-nocookie.com https://www.youtube.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#1e1f22">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="mobile.css">
+</head>
+<body>
+<header id="toolbar">
+  <strong class="brand">🎸 PDF + QR</strong>
+  <select id="fileSelect" title="Các file PDF trong thư mục app" hidden></select>
+  <label id="openLabel" class="btn" title="Mở file PDF khác">📂 Mở PDF<input id="fileInput" type="file" accept="application/pdf,.pdf" hidden></label>
+  <span class="sep"></span>
+  <button id="zoomOut" class="btn" title="Thu nhỏ (Ctrl -)">−</button>
+  <span id="zoomLabel">100%</span>
+  <button id="zoomIn" class="btn" title="Phóng to (Ctrl +)">+</button>
+  <button id="fitWidth" class="btn" title="Vừa chiều ngang">↔ Vừa khung</button>
+  <span class="sep"></span>
+  <span id="pageInfo">Trang – / –</span>
+  <span id="fileName"></span>
+  <span id="catKind" class="chip" hidden></span>
+  <button id="catRename" class="btn" hidden title="Đổi tên dạng bài tập">Đổi tên</button>
+  <button id="catDelete" class="btn" hidden title="Xóa dạng bài tập">Xóa</button>
+  <span id="status"></span>
+  <button id="addBookBtn" class="btn" hidden title="Chuyển file PDF thành sách trên Google Drive">➕ Thêm sách</button>
+  <span id="toolsMini" hidden><i></i><b id="toolsMiniBpm"></b> BPM</span>
+  <button id="toolsBtn" class="btn" type="button" title="Bộ đếm nhịp, chỉnh dây, tra hợp âm"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8l-2-17h-4z"/><path d="M12 15l5-9"/></svg> Công cụ</button>
+  <button id="logoutBtn" class="btn" hidden title="Đăng xuất và xóa dữ liệu của app trên máy này">Đăng xuất</button>
+  <button id="logoutAllBtn" class="btn" hidden title="Hủy đăng nhập trên mọi máy (khi lỡ quên đăng xuất ở máy khác)">Đăng xuất mọi máy</button>
+</header>
+
+<main id="main">
+  <nav id="sidebar" hidden aria-label="Dạng bài tập">
+    <div class="sb-head">
+      <span class="sb-icon logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span>
+      <strong class="sb-label">Dạng bài tập</strong>
+      <button id="sbPin" class="sb-pin sb-label" type="button" aria-label="Ghim menu" title="Ghim menu (luôn hiện)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 17v5M8 3h8l-1 6 3 3H6l3-3z"/></svg></button>
+    </div>
+    <div id="catList"></div>
+    <div class="sb-foot">
+      <form id="catCreate" hidden>
+        <label>Tên dạng bài tập<input id="catNewName" maxlength="60" placeholder="VD: Điệu Bolero" autocomplete="off"></label>
+        <div class="sb-row">
+          <button id="catCreateCancel" class="btn" type="button">Hủy</button>
+          <button class="btn primary" type="submit">Tạo</button>
+        </div>
+      </form>
+      <button id="catCreateBtn" class="sb-item add" type="button" title="Tạo dạng bài tập">
+        <span class="sb-icon dashed"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span class="sb-label">Tạo dạng bài tập</span>
+      </button>
+    </div>
+  </nav>
+
+  <section id="emptyView" hidden>
+    <p id="emptyText"></p>
+    <div class="choices">
+      <button id="chooseBook" class="choice" type="button">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#f0a63a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h11l5 5v11H4z"/><path d="M14 4v6h6M8 14h4v4H8z"/></svg>
+        <strong>Tải sách PDF có mã QR</strong>
+        <span>App chuyển sách thành ảnh, tự quét mã QR thành danh sách video.</span>
+      </button>
+      <button id="chooseLinks" class="choice" type="button">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#4ea1ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>
+        <strong>Thêm link video</strong>
+        <span>Không cần sách: dán link YouTube để tạo danh sách bài học.</span>
+      </button>
+    </div>
+  </section>
+
+  <section id="linksView" hidden>
+    <form id="linkForm" class="link-form">
+      <label class="grow2">Link video (YouTube…)<input id="linkUrl" placeholder="https://youtu.be/..." autocomplete="off" required></label>
+      <label class="grow1">Tên bài (để trống = lấy tên video)<input id="linkTitle" placeholder="VD: Bài 4 – Quạt chả" autocomplete="off"></label>
+      <button id="linkAdd" class="btn primary" type="submit">Thêm vào danh sách</button>
+    </form>
+    <div id="linkError"></div>
+    <ol id="linkList"></ol>
+  </section>
+
+  <section id="viewer" tabindex="0">
+    <div id="pages"></div>
+    <div id="dropHint">
+      <p>Kéo thả file PDF vào đây<br>hoặc bấm <b>📂 Mở PDF</b></p>
+    </div>
+  </section>
+
+  <div id="splitter" title="Kéo để đổi độ rộng"></div>
+
+  <aside id="side">
+    <div id="player">
+      <div id="playerEmpty">Bấm vào một mã QR (trong danh sách hoặc trên trang PDF) để xem video ở đây.</div>
+      <iframe id="playerFrame" hidden allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    </div>
+    <div id="playerBar">
+      <button id="prevBtn" class="btn" title="Video trước (phím P)">⏮ Trước</button>
+      <button id="nextBtn" class="btn" title="Video tiếp (phím N)">Tiếp ⏭</button>
+      <span id="nowPlaying"></span>
+      <button id="openExt" class="btn" title="Mở trên YouTube / trình duyệt">↗ Mở ngoài</button>
+    </div>
+    <div id="loopBar" hidden>
+      <span id="lbTime">0:00</span>
+      <span class="lb-speeds" id="lbSpeeds"></span>
+      <span class="lb-gap"></span>
+      <button type="button" class="btn" id="lbA" title="Đánh dấu điểm bắt đầu đoạn lặp (đang phát tới đâu thì lấy chỗ đó)">A</button>
+      <button type="button" class="btn" id="lbB" title="Đánh dấu điểm kết thúc đoạn lặp">B</button>
+      <button type="button" class="btn" id="lbLoop" title="Bật/tắt lặp đoạn A–B">⟲ Lặp</button>
+      <span id="lbInfo" class="tl-muted"></span>
+    </div>
+    <div id="listHead">
+      <span id="listTitle">Mã QR</span>
+      <input id="filter" type="search" placeholder="Lọc theo trang / tiêu đề…">
+      <button id="rescan" class="btn" title="Quét lại toàn bộ file">⟳ Quét lại</button>
+    </div>
+    <div id="list"></div>
+  </aside>
+</main>
+<section id="tools" hidden aria-label="Công cụ học guitar">
+  <div class="tl-tabs" role="tablist">
+    <button type="button" data-tab="rhythm">Nhịp</button>
+    <button type="button" data-tab="tuner">Chỉnh dây</button>
+    <button type="button" data-tab="chord">Hợp âm</button>
+    <button type="button" data-tab="practice">Luyện tập</button>
+    <button type="button" data-tab="log">Nhật ký</button>
+    <button type="button" data-tab="links">Link hay</button>
+    <button type="button" id="toolsClose" class="tl-x" aria-label="Đóng" title="Đóng (bộ đếm vẫn chạy)">×</button>
+  </div>
+  <div class="tl-body">
+    <div class="tl-seg" id="rhythmSeg"></div>
+    <div id="tlMetro">
+      <div class="tl-bpm">
+        <button type="button" class="tl-round" id="bpmMinus" aria-label="Chậm hơn">−</button>
+        <div><div id="bpmValue">80</div><div class="tl-muted" id="bpmName">BPM</div></div>
+        <button type="button" class="tl-round" id="bpmPlus" aria-label="Nhanh hơn">+</button>
+      </div>
+      <div class="tl-row">
+        <input id="bpmRange" type="range" min="30" max="240" value="80" aria-label="Tốc độ">
+        <button type="button" class="btn" id="tapBtn" title="Bấm theo nhịp bài hát vài lần, app tự đo tốc độ">Gõ nhịp</button>
+      </div>
+      <div id="beatLights" class="tl-lights"></div>
+    </div>
+    <div id="tlBeat" class="tl-pane">
+      <div class="tl-label">Nhịp</div>
+      <div class="tl-seg" id="meterSeg"></div>
+      <div class="tl-label">Chia phách (để tập quạt đều tay)</div>
+      <div class="tl-seg" id="subSeg"></div>
+    </div>
+    <div id="tlStrum" class="tl-pane">
+      <div class="tl-row"><label for="patSel" class="tl-label">Điệu</label><select id="patSel"></select><button type="button" class="btn" id="patReset" title="Trả điệu này về mẫu ban đầu">Mẫu gốc</button></div>
+      <div id="patCells" class="tl-cells"></div>
+      <div class="tl-muted">↓ xuống · ↑ lên · ✕ chặn dây · B bass · bấm vào ô để sửa điệu theo sách (app tự nhớ).</div>
+    </div>
+    <div id="tlRamp" class="tl-pane">
+      <div class="tl-grid4">
+        <label>Từ BPM<input type="number" id="rFrom" min="30" max="240"></label>
+        <label>Đến BPM<input type="number" id="rTo" min="30" max="240"></label>
+        <label>Mỗi lần +<input type="number" id="rStep" min="1" max="50"></label>
+        <label>Sau (ô nhịp)<input type="number" id="rBars" min="1" max="64"></label>
+      </div>
+      <div class="tl-bar"><i id="rampBar"></i></div>
+      <div class="tl-muted" id="rampText"></div>
+    </div>
+    <div id="tlPick" class="tl-pane">
+      <label for="pkSeq" class="tl-label">Thứ tự dây (1 = dây mảnh nhất, 6 = dây to nhất · <b>-</b> = nghỉ · <b>321</b> = gảy 3 dây cùng lúc)</label>
+      <input id="pkSeq" autocomplete="off" spellcheck="false" aria-describedby="pkErr">
+      <div class="pk-err" id="pkErr" role="status"></div>
+      <div class="tl-chips" id="pkPresets"></div>
+      <div class="pk-steps" id="pkSteps" aria-hidden="true"></div>
+      <div class="pk-strings" id="pkStrings"></div>
+      <div class="pk-opts">
+        <div><div class="tl-label">Mỗi số dài</div><div class="tl-seg" id="pkLen"></div></div>
+        <div><label for="pkChord" class="tl-label">Tay trái bấm hợp âm</label><select id="pkChord"></select></div>
+      </div>
+    </div>
+    <div id="tlRun">
+      <button type="button" class="tl-big" id="runBtn">▶ Bắt đầu</button>
+      <div class="tl-row tl-muted"><span>Âm lượng</span><input id="volRange" type="range" min="0" max="100" value="70" aria-label="Âm lượng"><span>Phím cách: chạy/dừng</span></div>
+    </div>
+    <div id="tlTuner" class="tl-pane">
+      <div class="tl-strings" id="strBtns"></div>
+      <div class="tl-note"><div id="tnNote">–</div><div class="tl-muted" id="tnHz">Gảy một dây để bắt đầu</div></div>
+      <div class="tl-gauge"><span class="tl-mid"></span><span id="tnNeedle"></span><small>Thấp</small><small>Cao</small></div>
+      <div id="tnAdvice"></div>
+      <div class="tl-row">
+        <button type="button" class="tl-big" id="micBtn">Bật micro</button>
+        <button type="button" class="btn tl-half" id="refBtn" title="Phát nốt chuẩn của dây đang chọn để chỉnh bằng tai">Nghe nốt chuẩn</button>
+      </div>
+      <div id="tnWeb" class="tl-pane" hidden>
+        <div class="tl-muted">Google không cho dùng micro trong trang này, nên chỉnh bằng micro sẽ mở trang chỉnh dây riêng ở tab mới.</div>
+        <div class="tl-row" id="tnLinkRow"><input id="tnLink" placeholder="Dán link trang chỉnh dây (https://…github.io/…)" autocomplete="off"><button type="button" class="btn" id="tnLinkSave">Lưu</button></div>
+        <div class="tl-muted" id="tnLinkMsg"></div>
+      </div>
+      <div class="tl-muted" id="tnHint">Chọn dây để nghe nốt chuẩn. Bật micro để app tự nhận dây đang gảy.</div>
+    </div>
+    <div id="tlChord" class="tl-pane">
+      <input id="chordSearch" placeholder="Gõ tên hợp âm: Am, C, G7…" autocomplete="off">
+      <div id="chordChips" class="tl-chips"></div>
+      <div id="chordView" class="tl-chord"></div>
+      <div class="tl-muted" id="soundNote"></div>
+    </div>
+    <div id="tlPractice" class="tl-pane">
+      <div class="tl-seg" id="drillSeg"></div>
+      <div id="drChange" class="tl-pane">
+        <div class="tl-row">
+          <label for="ccA" class="tl-label">Chuyển giữa</label><select id="ccA"></select><span>↔</span><select id="ccB" aria-label="Hợp âm thứ hai"></select>
+          <span class="lb-gap"></span><span class="tl-muted">Kỷ lục: <b id="ccBest">0</b> lần</span>
+        </div>
+        <div class="cc-main">
+          <div class="cc-clock"><div id="ccLeft">60</div><div class="tl-muted">giây còn lại</div></div>
+          <button type="button" id="ccHit" title="Bấm mỗi lần chuyển xong (hoặc phím cách)"><b id="ccCount">0</b><span class="tl-muted">lần chuyển · bấm mỗi lần đổi hợp âm (hoặc phím cách)</span></button>
+        </div>
+        <button type="button" class="tl-big" id="ccRun">▶ Bắt đầu 60 giây</button>
+        <div class="tl-label">Các lần tập gần đây</div>
+        <div id="ccHist" class="cc-hist"></div>
+      </div>
+      <div id="drFret" class="tl-pane">
+        <div class="tl-row"><div class="fq-q" id="fqQ"></div><span class="lb-gap"></span><span class="tl-muted" id="fqScore"></span></div>
+        <div class="fq-wrap"><div id="fqBoard" class="fq-board"></div></div>
+        <div id="fqFb"></div>
+        <div class="tl-row"><button type="button" class="btn tl-half" id="fqNext">Câu khác</button><button type="button" class="btn tl-half" id="fqNames">Hiện tên nốt (để học)</button></div>
+      </div>
+    </div>
+    <div id="tlLog" class="tl-pane">
+      <div class="lg-stats" id="lgStats"></div>
+      <div class="tl-label">Số phút tập 7 ngày qua</div>
+      <div class="lg-week" id="lgWeek"></div>
+      <div class="tl-muted">App tự tính giờ tập khi bạn mở app và có thao tác; quá 5 phút không đụng gì thì ngưng tính.</div>
+      <div class="tl-row"><label for="lgNote" class="tl-label">Ghi chú hôm nay</label><input id="lgNote" placeholder="VD: Chuyển F còn chậm" autocomplete="off"></div>
+    </div>
+    <div id="tlLinks" class="tl-pane">
+      <div id="lkList" class="lk-list"></div>
+      <form id="lkForm" class="tl-row lk-form">
+        <input id="lkName" placeholder="Tên (VD: Kênh YouTube A)" autocomplete="off" aria-label="Tên link">
+        <input id="lkUrl" placeholder="https://…" autocomplete="off" aria-label="Địa chỉ link">
+        <button type="submit" class="btn">Thêm</button>
+      </form>
+      <div class="tl-muted" id="lkMsg"></div>
+    </div>
+  </div>
+</section>
+
+<div id="auth" hidden>
+  <form id="authForm" autocomplete="on">
+    <h2>🎸 Guitar PDF + QR</h2>
+    <p id="authHint"></p>
+    <label id="codeRow">Mã cài đặt<input id="authCode" autocomplete="off" spellcheck="false"></label>
+    <label>Tên đăng nhập<input id="authUser" autocomplete="username" spellcheck="false" required></label>
+    <label>Mật khẩu<input id="authPass" type="password" autocomplete="current-password" required></label>
+    <label id="pass2Row">Nhập lại mật khẩu<input id="authPass2" type="password" autocomplete="new-password"></label>
+    <label class="check"><input id="authRemember" type="checkbox"> Ghi nhớ máy này (chỉ chọn trên máy của bạn)</label>
+    <div id="authError"></div>
+    <button id="authSubmit" class="btn primary" type="submit">Đăng nhập</button>
+    <a id="authSwitch" href="#"></a>
+  </form>
+</div>
+
+<div id="addDlg" class="modal" hidden>
+  <div class="box">
+    <h2>➕ Thêm sách mới</h2>
+    <p class="hint">Chuyển file PDF thành ảnh từng trang (nhẹ hơn), quét mã QR, rồi lưu vào thư mục "Guitar PDF" trên Google Drive. Mỗi cuốn chỉ cần làm một lần.</p>
+    <label>Chọn file PDF trên máy<input id="addFile" type="file" accept="application/pdf,.pdf"></label>
+    <label>hoặc file PDF có sẵn trong thư mục "Guitar PDF" trên Drive<select id="addDrive"></select></label>
+    <label>Tên sách<input id="addName" maxlength="100"></label>
+    <progress id="addBar" max="100" value="0" hidden></progress>
+    <div id="addProgress"></div>
+    <div class="row">
+      <button id="addCancel" class="btn" type="button">Đóng</button>
+      <button id="addStart" class="btn primary" type="button">Bắt đầu</button>
+    </div>
+  </div>
+</div>
+
+<div id="pageStrip"><span id="pinchHint">Chụm 2 ngón để phóng to</span></div>
+<header id="mbHead">
+  <button id="mbBack" class="mb-ic" type="button" aria-label="Quay lại" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <h1 id="mbTitle"></h1>
+  <button id="mbMenuBtn" class="mb-ic" type="button" aria-label="Tài khoản và cài đặt" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="3"/></svg></button>
+</header>
+<div id="mbMenu" hidden>
+  <button class="btn install-btn" type="button" hidden>Cài app vào điện thoại</button>
+  <button id="mbLink" class="btn" type="button">Đổi link kết nối</button>
+</div>
+<section id="lessonsView" aria-label="Bài tập"></section>
+<div id="toast" role="status" aria-live="polite"></div>
+<nav id="mbNav" aria-label="Menu chính">
+  <button type="button" data-view="learn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l5.5 3.5-5.5 3.5z"/></svg><span>Đang học</span></button>
+  <button type="button" data-view="lessons"><svg viewBox="0 0 24 24"><path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/></svg><span>Bài tập</span></button>
+  <button type="button" data-view="tools"><svg viewBox="0 0 24 24"><path d="M8 21h8l-2-17h-4z"/><path d="M12 15l5-9"/></svg><span>Công cụ</span></button>
+  <button type="button" data-view="log"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span>Nhật ký</span></button>
+</nav>
+<div id="connect" hidden>
+  <form id="cnForm">
+    <h2>Kết nối với dữ liệu của bạn</h2>
+    <p>Dán link web app guitar bạn đang dùng trên máy tính (link có đuôi <b>/exec</b>). Chỉ cần làm một lần.</p>
+    <label>Link kết nối<input id="cnUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <div id="cnError" role="alert"></div>
+    <button class="btn primary" type="submit">Kết nối</button>
+    <button id="cnRetry" class="btn" type="button" hidden>Thử lại</button>
+    <button id="cnClose" class="btn" type="button" hidden>Đóng</button>
+  </form>
+</div>
+<script src="api.js"></script>
+<script src="mobile.js"></script>
+<script src="app.js"></script>
+<script src="tools.js"></script>
+</body>
+</html>
